@@ -99,6 +99,14 @@ let unsub = null;
 let viewMonth = monthKey(new Date());
 let pendingName = '';
 
+// Remember name + PIN on this device so the app signs in by itself next time,
+// even if the phone cleared the Firebase session (iPhone does this for sites not opened in a while).
+const CRED_KEY = 'hr-saved-login';
+const saveCred = (name, pin) => { try { localStorage.setItem(CRED_KEY, JSON.stringify({ name, pin })); } catch {} };
+const loadCred = () => { try { return JSON.parse(localStorage.getItem(CRED_KEY)); } catch { return null; } };
+const clearCred = () => { try { localStorage.removeItem(CRED_KEY); } catch {} };
+let autoTried = false;
+
 function errText(code){
   return ({
     'auth/too-many-requests':'محاولات كتير. استنى شوية وجرب تاني.',
@@ -114,7 +122,7 @@ $('loginForm').onsubmit = async e => {
   if (!/^\d{4}$/.test(pin)) return msg('loginMsg','الرقم السري لازم يكون 4 أرقام.');
   msg('loginMsg',''); show('newUserBox', false); $('btnLogin').disabled = true;
   const c = await credsFor(name, pin);
-  try { await signInWithEmailAndPassword(auth, c.email, c.password); }
+  try { await signInWithEmailAndPassword(auth, c.email, c.password); saveCred(name, pin); }
   catch (err) {
     if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
       msg('loginMsg','يا إما الرقم السري غلط، يا إما دي أول مرة تدخل بالاسم ده.','warn');
@@ -126,18 +134,34 @@ $('loginForm').onsubmit = async e => {
 $('btnCreate').onclick = async () => {
   const c = await credsFor($('lName').value, $('lPin').value);
   $('btnCreate').disabled = true;
-  try { await createUserWithEmailAndPassword(auth, c.email, c.password); show('newUserBox', false); }
+  try { await createUserWithEmailAndPassword(auth, c.email, c.password); saveCred($('lName').value, $('lPin').value); show('newUserBox', false); }
   catch (err) {
     if (err.code === 'auth/email-already-in-use') { msg('loginMsg','الاسم ده عليه حساب بالفعل، والرقم السري غلط.'); show('newUserBox', false); }
     else msg('loginMsg', errText(err.code));
   }
   $('btnCreate').disabled = false;
 };
-$('btnLogout').onclick = async () => { if (await ask('تخرج من حسابك على الجهاز ده؟')) signOut(auth); };
+$('btnLogout').onclick = async () => { if (await ask('تخرج من حسابك على الجهاز ده؟')) { clearCred(); signOut(auth); } };
 
 onAuthStateChanged(auth, user => {
   if (unsub) { unsub(); unsub = null; }
-  if (!user) { db = null; showScreen('screenLogin'); return; }
+  if (!user) {
+    db = null;
+    const saved = loadCred();
+    if (saved && !autoTried) {            // silent sign-in with the saved name + PIN
+      autoTried = true; showScreen('screenLoading');
+      credsFor(saved.name, saved.pin)
+        .then(c => signInWithEmailAndPassword(auth, c.email, c.password))
+        .catch(err => {
+          if (err.code === 'auth/invalid-credential') clearCred();
+          $('lName').value = saved.name; showScreen('screenLogin');
+          if (err.code !== 'auth/invalid-credential') msg('loginMsg', errText(err.code));
+        });
+      return;
+    }
+    if (saved) $('lName').value = saved.name;
+    showScreen('screenLogin'); return;
+  }
   showScreen('screenLoading');
   userRef = doc(fs, 'users', user.uid);
   unsub = onSnapshot(userRef, snap => {
