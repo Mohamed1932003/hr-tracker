@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رصيد التأخير</title>
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="رصيد التأخير">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Install banner (shown on every open until installed) -->
+  <div id="installBanner" class="install hidden">
+    <img src="icons/icon-192.png" alt="" width="44" height="44">
+    <div class="install-text">
+      <strong>ثبّت التطبيق على موبايلك</strong>
+      <div class="muted" id="installHow">يفتح بسرعة من الشاشة الرئيسية زي أي تطبيق.</div>
+    </div>
+    <button id="btnInstall" class="hidden">تثبيت</button>
+    <button id="btnInstallClose" class="secondary icon-btn" aria-label="إخفاء">✕</button>
+  </div>
+
+  <!-- Loading -->
+  <section id="screenLoading" class="card center"><p class="muted">جاري التحميل…</p></section>
+
+  <!-- Setup missing -->
+  <section id="screenSetup" class="card hidden">
+    <h2>الإعداد لسه مكملش</h2>
+    <p>افتح ملف <code>config.js</code> وحط فيه بيانات مشروع Firebase. الخطوات في ملف <code>README.md</code>.</p>
+  </section>
+
+  <!-- Login -->
+  <section id="screenLogin" class="card hidden">
+    <h1 style="margin-bottom:4px">رصيد التأخير والأذونات</h1>
+    <p class="muted">ادخل باسمك ورقمك السري. أول مرة؟ اختار أي 4 أرقام وافتكرهم.</p>
+    <form id="loginForm" class="stack">
+      <div><label for="lName">الاسم</label><input id="lName" autocomplete="username" required placeholder="مثلاً: محمد رجب"></div>
+      <div><label for="lPin">الرقم السري (4 أرقام)</label>
+        <input id="lPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" required></div>
+      <button type="submit" id="btnLogin">دخول</button>
+    </form>
+    <div id="loginMsg"></div>
+    <div id="newUserBox" class="hidden" style="margin-top:12px">
+      <button id="btnCreate" class="secondary" style="width:100%">أنا جديد، اعمل لي حساب بالاسم ده</button>
+    </div>
+  </section>
+
+  <!-- App -->
+  <div id="screenApp" class="hidden">
+    <header>
+      <div>
+        <h1 id="helloName"></h1>
+        <div class="muted" id="todayLabel"></div>
+      </div>
+      <div class="monthnav">
+        <button class="secondary" id="prevMonth" aria-label="الشهر السابق">›</button>
+        <strong id="monthLabel"></strong>
+        <button class="secondary" id="nextMonth" aria-label="الشهر التالي">‹</button>
+      </div>
+    </header>
+
+    <div id="toast"></div>
+
+    <section class="card" id="todayCard">
+      <h2>يوم العمل</h2>
+      <div id="stateIdle">
+        <button class="big" id="btnIn">Punch In</button>
+        <p class="muted center" id="shiftHint"></p>
+      </div>
+      <div id="stateWorking" class="hidden">
+        <div id="lateInfo"></div>
+        <div class="muted center" style="margin-top:10px">المتبقي على ميعاد الانصراف</div>
+        <div class="clock" id="countdown">--:--:--</div>
+        <div class="muted center">حضور: <strong id="inTime"></strong> · الانصراف: <strong id="outTime"></strong></div>
+        <div class="bar"><span id="dayBar" style="width:0"></span></div>
+        <div style="margin-top:14px"><button class="big" id="btnOut">Punch Out</button></div>
+      </div>
+      <div id="stateEarly" class="hidden">
+        <div class="alert warn">انت بتمشي قبل ميعادك بـ <strong id="earlyMinLbl"></strong> دقيقة.</div>
+        <div style="margin-top:12px"><label for="earlyMin">دقائق الانصراف المبكر</label><input type="number" min="0" id="earlyMin"></div>
+        <div class="row" style="margin-top:10px">
+          <button id="btnEarlyMinutes">احسبها انصراف مبكر</button>
+          <button class="secondary" id="btnEarlyPerm">خد إذن كامل</button>
+          <button class="secondary" id="btnEarlyCancel">رجوع</button>
+        </div>
+        <p class="muted" id="earlyHint"></p>
+      </div>
+      <div id="stateDone" class="hidden center">
+        <p>✔ خلصت يومك. حضور <strong id="doneIn"></strong> · انصراف <strong id="doneOut"></strong> (<span id="doneDur"></span>)</p>
+        <button class="secondary" id="btnUndoOut">تراجع عن الـ Punch Out</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>الرصيد المتبقي للشهر</h2>
+      <div class="grid" id="balance"></div>
+      <div id="balanceAlert"></div>
+    </section>
+
+    <section class="card">
+      <h2>إضافة يدوية</h2>
+      <p class="muted" style="margin-top:-8px">لو نسيت تعمل Punch في يوم.</p>
+      <div class="row">
+        <div><label for="mDate">التاريخ</label><input type="date" id="mDate"></div>
+        <div><label for="mType">النوع</label>
+          <select id="mType">
+            <option value="late">تأخير</option>
+            <option value="early">انصراف مبكر</option>
+            <option value="permission">إذن كامل</option>
+          </select>
+        </div>
+        <div><label for="mMin">دقائق</label><input type="number" min="1" id="mMin" placeholder="مثلاً 15"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="mNote">ملاحظة (اختياري)</label><input type="text" id="mNote"></div>
+        <div style="flex:0"><button id="btnAdd">إضافة</button></div>
+      </div>
+      <div id="addMsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>سجل الشهر</h2>
+      <div id="logEmpty" class="muted">مفيش حاجة متسجلة الشهر ده.</div>
+      <div class="table-wrap">
+        <table id="logTable" class="hidden">
+          <thead><tr><th>التاريخ</th><th>النوع</th><th>المدة</th><th>اتخصم من</th><th></th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>الإعدادات</summary>
+        <div class="row" style="margin-top:12px">
+          <div><label for="sFlexFrom">بداية الساعة المرنة</label><input type="time" id="sFlexFrom"></div>
+          <div><label for="sFlexTo">نهاية الساعة المرنة</label><input type="time" id="sFlexTo"></div>
+          <div><label for="sHours">ساعات الشيفت</label><input type="number" min="1" step="0.5" id="sHours"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div><label for="sAllow">سماحية التأخير الشهرية (دقيقة)</label><input type="number" min="0" id="sAllow"></div>
+          <div><label for="sPermCount">عدد الأذونات</label><input type="number" min="0" id="sPermCount"></div>
+          <div><label for="sPermMin">مدة الإذن (دقيقة)</label><input type="number" min="0" id="sPermMin"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="btnSaveSettings">حفظ الإعدادات</button>
+          <button class="secondary" id="btnNotify">نبّهني لما أخلص ساعاتي</button>
+        </div>
+        <div id="settingsMsg"></div>
+        <hr>
+        <div class="row">
+          <span class="muted" style="flex:1">داخل باسم <strong id="whoName"></strong></span>
+          <button class="secondary" id="btnLogout">خروج</button>
+        </div>
+      </details>
+    </section>
+  </div>
+</div>
+
+<!-- in-page confirm dialog -->
+<div id="dlg" class="dlg hidden" role="dialog" aria-modal="true">
+  <div class="dlg-box">
+    <p id="dlgText"></p>
+    <div class="row"><button id="dlgYes" class="danger">أيوه</button><button id="dlgNo" class="secondary">لأ</button></div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
