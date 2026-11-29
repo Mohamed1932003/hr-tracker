@@ -23,11 +23,33 @@ let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
 
+const inAppBrowser = /FBAN|FBAV|Instagram|Line\/|WhatsApp|Telegram|Snapchat|GSA\//i.test(navigator.userAgent);
+const iosOtherBrowser = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(navigator.userAgent);
+
 function setupInstallBanner(){
   if (isStandalone()) return;
   show('installBanner');
-  if (isIOS) $('installHow').textContent = 'من Safari: دوس زرار المشاركة ⬆️ وبعدين «إضافة إلى الشاشة الرئيسية».';
-  else $('installHow').textContent = 'من قايمة المتصفح ⋮ اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+  if (isIOS) {
+    show('btnInstall'); $('btnInstall').textContent = 'إزاي؟';
+    $('installHow').textContent = 'على الآيفون التثبيت بيتعمل من Safari. دوس «إزاي؟» وهقولك.';
+  } else {
+    $('installHow').textContent = 'من قايمة المتصفح ⋮ اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+  }
+}
+function showIOSSteps(){
+  const steps = inAppBrowser
+    ? ['انت فاتح الصفحة من جوه تطبيق تاني (واتساب، فيسبوك…)، ومن هنا مينفعش تتثبت.',
+       'دوس على ⋯ أو أيقونة البوصلة واختار «فتح في Safari».',
+       'وبعدين اعمل الخطوات اللي هتظهرلك هناك.']
+    : [ iosOtherBrowser ? 'دوس زرار المشاركة ⬆️ اللي جنب شريط العنوان فوق.' : 'دوس زرار المشاركة ⬆️ اللي تحت في نص الشاشة.',
+       'انزل في القايمة واختار «إضافة إلى الشاشة الرئيسية».',
+       'دوس «إضافة» فوق على اليمين.',
+       'افتح التطبيق من الأيقونة الجديدة على الشاشة الرئيسية.'];
+  $('dlgText').innerHTML = '<strong>تثبيت على الآيفون</strong><ol style="padding-inline-start:20px;margin:8px 0 0">'
+    + steps.map(x => `<li>${x}</li>`).join('') + '</ol>';
+  show('dlgNo', false); $('dlgYes').textContent = 'تمام'; $('dlgYes').className = '';
+  show('dlg');
+  $('dlgYes').onclick = () => { show('dlg', false); show('dlgNo'); $('dlgYes').textContent = 'أيوه'; $('dlgYes').className = 'danger'; };
 }
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault(); deferredPrompt = e;
@@ -35,6 +57,7 @@ window.addEventListener('beforeinstallprompt', e => {
   show('btnInstall');
 });
 $('btnInstall').onclick = async () => {
+  if (isIOS) return showIOSSteps();
   if (!deferredPrompt) return;
   deferredPrompt.prompt();
   const { outcome } = await deferredPrompt.userChoice;
