@@ -1,5 +1,5 @@
 // App shell cache so the app opens instantly, even offline. Bump VERSION when files change.
-const VERSION = 'hr-v3';
+const VERSION = 'hr-v4';
 const SHELL = ['./', './index.html', './style.css', './app.js', './logic.js', './config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 

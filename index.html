@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>رصيد التأخير</title>
-<meta name="theme-color" content="#2563eb">
+<meta name="theme-color" content="#7a1f3d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="رصيد التأخير">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -55,7 +55,7 @@
 
   <!-- App -->
   <div id="screenApp" class="hidden">
-    <header>
+    <header class="hero">
       <div>
         <h1 id="helloName"></h1>
         <div class="muted" id="todayLabel"></div>
@@ -77,10 +77,16 @@
       </div>
       <div id="stateWorking" class="hidden">
         <div id="lateInfo"></div>
-        <div class="muted center" style="margin-top:10px">المتبقي على ميعاد الانصراف</div>
-        <div class="clock" id="countdown">--:--:--</div>
-        <div class="muted center">حضور: <strong id="inTime"></strong> · الانصراف: <strong id="outTime"></strong></div>
-        <div class="bar"><span id="dayBar" style="width:0"></span></div>
+        <div class="ring" id="ring">
+          <div class="ring-in">
+            <div class="ring-label" id="ringLabel">متبقي</div>
+            <div class="clock" id="countdown">--:--:--</div>
+          </div>
+        </div>
+        <div class="times">
+          <div><span>حضور</span><strong id="inTime"></strong></div>
+          <div><span>انصراف</span><strong id="outTime"></strong></div>
+        </div>
         <div style="margin-top:14px"><button class="big" id="btnOut">Punch Out</button></div>
       </div>
       <div id="stateEarly" class="hidden">

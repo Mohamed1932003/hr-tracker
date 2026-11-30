@@ -190,7 +190,7 @@ const stats = month => compute(db.entries, month, S());
 function renderBalance(){
   const s = S(), st = stats(viewMonth);
   const pct = (v,t) => t ? Math.max(0, Math.min(100, v/t*100)) : 0;
-  const color = p => p>50 ? 'var(--ok)' : p>20 ? 'var(--warn)' : 'var(--bad)';
+  const color = p => p>50 ? 'var(--accent)' : p>20 ? 'var(--warn)' : 'var(--bad)';
   const bar = (v,t) => `<div class="bar"><span style="width:${pct(v,t)}%;background:${color(pct(v,t))}"></span></div>`;
   let html = `<div class="stat"><div class="label">سماحية التأخير</div>
     <div class="value">${fmtMin(st.allowanceLeft)}</div><div class="muted">من ${fmtMin(s.allowance)}</div>${bar(st.allowanceLeft,s.allowance)}</div>`;
@@ -200,7 +200,7 @@ function renderBalance(){
     html += `<div class="stat"><div class="label">إذن ${i+1} ${tag}</div>
       <div class="value">${fmtMin(p.left)}</div><div class="muted">من ${fmtMin(s.permMinutes)}</div>${bar(p.left,s.permMinutes)}</div>`;
   });
-  html += `<div class="stat" style="background:var(--soft)"><div class="label">إجمالي الباقي</div>
+  html += `<div class="stat total"><div class="label">إجمالي الباقي</div>
     <div class="value">${fmtMin(st.totalLeft)}</div><div class="muted">أذونات كاملة متاحة: ${st.intactCount}</div></div>`;
   $('balance').innerHTML = html;
 
@@ -257,10 +257,11 @@ function tick(){
   const s = db?.session; if (!s || s.phase!=='working') return;
   const {start,end} = dayPlan(s.inTs,S()), left = end-Date.now(), abs = Math.abs(left);
   $('countdown').textContent = (left<0?'+':'') + `${pad(Math.floor(abs/3.6e6))}:${pad(Math.floor(abs%3.6e6/6e4))}:${pad(Math.floor(abs%6e4/1000))}`;
-  $('countdown').style.color = left<=0 ? 'var(--ok)' : '';
-  $('dayBar').style.width = Math.max(0,Math.min(100,(Date.now()-start)/(end-start)*100)) + '%';
+  $('ring').style.setProperty('--p', Math.max(0,Math.min(100,(Date.now()-start)/(end-start)*100)).toFixed(2));
+  $('ring').classList.toggle('done', left<=0);
+  $('ringLabel').textContent = left<=0 ? 'وقت إضافي' : 'متبقي';
   $('btnOut').textContent = left<=0 ? 'Punch Out ✔ خلصت ساعاتك' : 'Punch Out';
-  $('btnOut').style.background = left<=0 ? 'var(--ok)' : '';
+  $('btnOut').classList.toggle('ok', left<=0);
   if (left<=0 && !s.notified) { s.notified = true; save(); notifyDone(); }
 }
 
