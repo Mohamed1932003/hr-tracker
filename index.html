@@ -40,16 +40,18 @@
   <!-- Login -->
   <section id="screenLogin" class="card hidden">
     <h1 style="margin-bottom:4px">رصيد التأخير والأذونات</h1>
-    <p class="muted">ادخل باسمك ورقمك السري. أول مرة؟ اختار أي 4 أرقام وافتكرهم.</p>
+    <p class="muted" id="loginIntro">ادخل برقمك الوظيفي ورقمك السري.</p>
     <form id="loginForm" class="stack">
-      <div><label for="lName">الاسم</label><input id="lName" autocomplete="username" required placeholder="مثلاً: محمد رجب"></div>
+      <div><label for="lEmp">الرقم الوظيفي (3 أرقام)</label>
+        <input id="lEmp" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" autocomplete="username" required placeholder="مثلاً: 125"></div>
       <div><label for="lPin">الرقم السري (4 أرقام)</label>
         <input id="lPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" required></div>
       <button type="submit" id="btnLogin">دخول</button>
     </form>
     <div id="loginMsg"></div>
-    <div id="newUserBox" class="hidden" style="margin-top:12px">
-      <button id="btnCreate" class="secondary" style="width:100%">أنا جديد، اعمل لي حساب بالاسم ده</button>
+    <div id="newUserBox" class="hidden stack" style="margin-top:14px">
+      <div><label for="lName">اسمك (أول مرة بس)</label><input id="lName" autocomplete="name" placeholder="مثلاً: محمد رجب"></div>
+      <button id="btnCreate" class="secondary">سجّل حساب جديد بالرقم الوظيفي ده</button>
     </div>
   </section>
 
@@ -163,7 +165,7 @@
         <div id="settingsMsg"></div>
         <hr>
         <div class="row">
-          <span class="muted" style="flex:1">داخل باسم <strong id="whoName"></strong></span>
+          <span class="muted" style="flex:1">داخل باسم <strong id="whoName"></strong> · رقم وظيفي <strong id="whoEmp"></strong></span>
           <button class="secondary" id="btnLogout">خروج</button>
         </div>
       </details>

@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, onSnapshot, setDoc }
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, onSnapshot, setDoc, getDoc }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./config.js";
 import { DEFAULT_SETTINGS, pad, dateKey, monthKey, fmtMin, dayPlan, compute, normalizeName } from "./logic.js";
@@ -97,12 +97,17 @@ let db = null;          // the user's document
 let userRef = null;
 let unsub = null;
 let viewMonth = monthKey(new Date());
-let pendingName = '';
+let pending = null;     // { name, emp, oldData } while registering
+let busy = false;       // ignore auth events while moving an old account
 
-// Remember name + PIN on this device so the app signs in by itself next time,
-// even if the phone cleared the Firebase session (iPhone does this for sites not opened in a while).
+// The account is the employee number: one Firebase login per number, so nobody can register a number twice.
+const empCreds = (emp, pin) => ({ email: `emp${emp}@hr-tracker.app`, password: `hr-${pin}-pin` });
+
+// Remember the login on this device so the app signs in by itself next time
+// (iPhone clears website sessions that weren't opened for a while).
+// Old format {name, pin} = account made before employee numbers; it is moved on the next sign-up.
 const CRED_KEY = 'hr-saved-login';
-const saveCred = (name, pin) => { try { localStorage.setItem(CRED_KEY, JSON.stringify({ name, pin })); } catch {} };
+const saveCred = (emp, pin) => { try { localStorage.setItem(CRED_KEY, JSON.stringify({ emp, pin })); } catch {} };
 const loadCred = () => { try { return JSON.parse(localStorage.getItem(CRED_KEY)); } catch { return null; } };
 const clearCred = () => { try { localStorage.removeItem(CRED_KEY); } catch {} };
 let autoTried = false;
@@ -114,67 +119,111 @@ function errText(code){
     'auth/operation-not-allowed':'تسجيل الدخول بالإيميل مش مفعّل في Firebase (راجع README).',
   })[code] || `حصل خطأ (${code || 'غير معروف'}).`;
 }
+const badCred = code => ['auth/invalid-credential','auth/user-not-found','auth/wrong-password'].includes(code);
+
+function readLoginForm(){
+  const emp = $('lEmp').value.trim(), pin = $('lPin').value.trim();
+  if (!/^\d{3}$/.test(emp)) { msg('loginMsg','الرقم الوظيفي لازم يكون 3 أرقام.'); return null; }
+  if (!/^\d{4}$/.test(pin)) { msg('loginMsg','الرقم السري لازم يكون 4 أرقام.'); return null; }
+  return { emp, pin };
+}
 
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
-  const name = $('lName').value, pin = $('lPin').value;
-  if (!normalizeName(name)) return msg('loginMsg','اكتب اسمك.');
-  if (!/^\d{4}$/.test(pin)) return msg('loginMsg','الرقم السري لازم يكون 4 أرقام.');
+  const f = readLoginForm(); if (!f) return;
   msg('loginMsg',''); show('newUserBox', false); $('btnLogin').disabled = true;
-  const c = await credsFor(name, pin);
-  try { await signInWithEmailAndPassword(auth, c.email, c.password); saveCred(name, pin); }
+  const c = empCreds(f.emp, f.pin);
+  try { await signInWithEmailAndPassword(auth, c.email, c.password); saveCred(f.emp, f.pin); }
   catch (err) {
-    if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
-      msg('loginMsg','يا إما الرقم السري غلط، يا إما دي أول مرة تدخل بالاسم ده.','warn');
-      show('newUserBox'); pendingName = name.trim().replace(/\s+/g,' ');
+    if (badCred(err.code)) {
+      msg('loginMsg','الرقم الوظيفي ده مش متسجل، أو الرقم السري غلط. لو دي أول مرة ليك، اكتب اسمك وسجّل.','warn');
+      const old = loadCred(); if (old?.name && !$('lName').value) $('lName').value = old.name;
+      show('newUserBox');
     } else msg('loginMsg', errText(err.code));
   }
   $('btnLogin').disabled = false;
 };
+
 $('btnCreate').onclick = async () => {
-  const c = await credsFor($('lName').value, $('lPin').value);
-  $('btnCreate').disabled = true;
-  try { await createUserWithEmailAndPassword(auth, c.email, c.password); saveCred($('lName').value, $('lPin').value); show('newUserBox', false); }
-  catch (err) {
-    if (err.code === 'auth/email-already-in-use') { msg('loginMsg','الاسم ده عليه حساب بالفعل، والرقم السري غلط.'); show('newUserBox', false); }
-    else msg('loginMsg', errText(err.code));
+  const f = readLoginForm(); if (!f) return;
+  const name = $('lName').value.trim().replace(/\s+/g,' ');
+  if (!normalizeName(name)) return msg('loginMsg','اكتب اسمك.');
+  $('btnCreate').disabled = true; busy = true;
+  try {
+    // An account made with the old name login on this phone? Read its data so it moves over.
+    let oldData = null;
+    const old = loadCred();
+    if (old?.name && old?.pin) {
+      try {
+        const oc = await credsFor(old.name, old.pin);
+        const u = (await signInWithEmailAndPassword(auth, oc.email, oc.password)).user;
+        const snap = await getDoc(doc(fs, 'users', u.uid));
+        if (snap.exists()) oldData = snap.data();
+        await signOut(auth);
+      } catch {}
+    }
+    pending = { name, emp: f.emp, oldData };
+    const c = empCreds(f.emp, f.pin);
+    busy = false;
+    await createUserWithEmailAndPassword(auth, c.email, c.password);
+    saveCred(f.emp, f.pin); show('newUserBox', false);
+  } catch (err) {
+    busy = false; pending = null;
+    if (err.code === 'auth/email-already-in-use') {
+      msg('loginMsg','الرقم الوظيفي ده متسجل بالفعل باسم حد، والرقم السري اللي كتبته غلط. لو ده رقمك ومش انت اللي سجلته، كلّم المسؤول عن التطبيق.');
+      show('newUserBox', false);
+    } else msg('loginMsg', errText(err.code));
+    if (!auth.currentUser) showScreen('screenLogin');
   }
   $('btnCreate').disabled = false;
 };
 $('btnLogout').onclick = async () => { if (await ask('تخرج من حسابك على الجهاز ده؟')) { clearCred(); signOut(auth); } };
 
+function showLogin(){
+  const saved = loadCred();
+  if (saved?.emp) $('lEmp').value = saved.emp;
+  if (saved?.name && !saved?.emp) {
+    $('loginIntro').textContent = 'الدخول بقى بالرقم الوظيفي. اكتب رقمك الوظيفي ورقم سري، واكتب اسمك وسجّل، وبياناتك القديمة هتتنقل معاك.';
+    $('lName').value = saved.name;
+  }
+  showScreen('screenLogin');
+}
+
 onAuthStateChanged(auth, user => {
+  if (busy) return;
   if (unsub) { unsub(); unsub = null; }
   if (!user) {
     db = null;
     const saved = loadCred();
-    if (saved && !autoTried) {            // silent sign-in with the saved name + PIN
+    if (saved?.emp && !autoTried) {            // silent sign-in with the saved employee number + PIN
       autoTried = true; showScreen('screenLoading');
-      credsFor(saved.name, saved.pin)
-        .then(c => signInWithEmailAndPassword(auth, c.email, c.password))
-        .catch(err => {
-          if (err.code === 'auth/invalid-credential') clearCred();
-          $('lName').value = saved.name; showScreen('screenLogin');
-          if (err.code !== 'auth/invalid-credential') msg('loginMsg', errText(err.code));
-        });
+      const c = empCreds(saved.emp, saved.pin);
+      signInWithEmailAndPassword(auth, c.email, c.password).catch(err => {
+        if (badCred(err.code)) clearCred();
+        showLogin();
+        if (!badCred(err.code)) msg('loginMsg', errText(err.code));
+      });
       return;
     }
-    if (saved) $('lName').value = saved.name;
-    showScreen('screenLogin'); return;
+    showLogin(); return;
   }
   showScreen('screenLoading');
   userRef = doc(fs, 'users', user.uid);
   unsub = onSnapshot(userRef, snap => {
     if (!snap.exists()) {
       if (snap.metadata.fromCache) return;   // first open on this device: wait for the server answer
-      db = { name: pendingName || 'بدون اسم', settings: {...DEFAULT_SETTINGS}, entries: [], session: null, createdAt: Date.now() };
+      const p = pending || {};
+      const base = p.oldData || { settings: {...DEFAULT_SETTINGS}, entries: [], session: null };
+      db = { ...base, name: p.name || 'بدون اسم', empId: p.emp || '', createdAt: Date.now() };
+      if (p.oldData) setTimeout(() => toast('بياناتك القديمة اتنقلت لرقمك الوظيفي ✔'), 300);
+      pending = null;
       save();
     } else {
       const d = snap.data();
       db = { ...d, settings: {...DEFAULT_SETTINGS, ...d.settings}, entries: d.entries || [], session: d.session || null };
     }
     showScreen('screenApp'); fillSettings(); render();
-  }, err => { showScreen('screenLogin'); msg('loginMsg', 'مش قادر أقرا بياناتك: ' + esc(err.code)); });
+  }, err => { showLogin(); msg('loginMsg', 'مش قادر أقرا بياناتك: ' + esc(err.code)); });
 });
 
 function save(){
@@ -226,6 +275,7 @@ function phase(p){ ['Idle','Working','Early','Done'].forEach(x => show('state'+x
 function renderSession(){
   $('helloName').textContent = `أهلاً ${db.name}`;
   $('whoName').textContent = db.name;
+  $('whoEmp').textContent = db.empId || '—';
   $('shiftHint').textContent = `الساعة المرنة ${S().flexFrom} – ${S().flexTo} · الشيفت ${S().hours} ساعات`;
   const s = db.session;
   if (s && s.date !== dateKey(new Date())) {
